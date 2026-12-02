@@ -1,0 +1,31 @@
+name: library-coursework
+services:
+  catalog-db:
+    image: postgres:17.12
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog_app
+      POSTGRES_PASSWORD: ${CATALOG_PASSWORD:?Укажите CATALOG_PASSWORD}
+    ports: ["127.0.0.1:55431:5432"]
+    volumes: [catalog-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalog_app -d catalog"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  circulation-db:
+    image: postgres:17.12
+    environment:
+      POSTGRES_DB: circulation
+      POSTGRES_USER: circulation_app
+      POSTGRES_PASSWORD: ${CIRCULATION_PASSWORD:?Укажите CIRCULATION_PASSWORD}
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [circulation-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U circulation_app -d circulation"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  catalog-data:
+  circulation-data:

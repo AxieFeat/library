@@ -6,3 +6,7 @@
 *.log
 .idea/
 *.iml
+__pycache__/
+.vscode/
+node_modules/
+dist/
