@@ -1,0 +1,344 @@
+{
+  "info": {
+    "name": "Библиотека — приёмка REST",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "catalog",
+      "value": "http://127.0.0.1:8081"
+    },
+    {
+      "key": "circulation",
+      "value": "http://127.0.0.1:8082"
+    }
+  ],
+  "item": [
+    {
+      "name": "Готовность каталога",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{catalog}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Готовность обращения",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{circulation}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Зарегистрировать карточку",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{catalog}}/books",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Контроль {{tag}}\",\n  \"author\": \"Редактор\",\n  \"genre\": \"Опыт\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"tag\", pm.variables.replaceIn(\"{{$guid}}\").slice(0,12));",
+              "pm.collectionVariables.set(\"due\", new Date(Date.now()+7*86400000).toISOString().slice(0,10));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"book\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Поиск по названию",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{catalog}}/books?q={{tag}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Карточка найдена\", () => pm.expect(pm.response.json()[0].id).to.eql(pm.collectionVariables.get(\"book\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Прочитать карточку",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{catalog}}/books/{{book}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Изменить карточку",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{catalog}}/books/{{book}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": 0,\n  \"details\": {\n    \"title\": \"Контроль {{tag}}\",\n    \"author\": \"Редактор\",\n    \"genre\": \"Практикум\"\n  }\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Зарегистрировать экземпляр",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{circulation}}/copies",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"bookId\": {{book}},\n  \"inventory\": \"PM-{{tag}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"copy\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Список экземпляров",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{circulation}}/copies?bookId={{book}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Число доступных экземпляров",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{circulation}}/stock"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Оформить выдачу",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{circulation}}/loans",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"copyId\": {{copy}},\n  \"ticket\": \"ПМ-17\",\n  \"dueOn\": \"{{due}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"loan\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Конфликт второй выдачи",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{circulation}}/loans",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"copyId\": {{copy}},\n  \"ticket\": \"ПМ-18\",\n  \"dueOn\": \"{{due}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Архивация карточки",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{catalog}}/books/{{book}}/archive?version=1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Возврат после архивации",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{circulation}}/loans/{{loan}}/return"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Возвращённая выдача в истории",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{circulation}}/loans?copyId={{copy}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Сохранена дата возврата\", () => pm.expect(pm.response.json()[0].returnedOn).to.match(/^\\d{4}-\\d{2}-\\d{2}$/));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

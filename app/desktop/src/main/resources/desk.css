@@ -1,0 +1,31 @@
+.root {
+    -fx-font-family: "Segoe UI", "Arial", sans-serif;
+    -fx-font-size: 14px; -fx-background-color: #10171e;
+    -fx-base: #19242e; -fx-control-inner-background: #17212b;
+    -fx-accent: #63e2bb; -fx-focus-color: #8cb6ff; -fx-faint-focus-color: transparent;
+}
+.label { -fx-text-fill: #eff5fa; }
+.header { -fx-background-color: #151f28; -fx-padding: 14 24; -fx-border-color: transparent transparent #30404d transparent; }
+.brand { -fx-font-weight: bold; -fx-font-size: 24px; }
+.state { -fx-text-fill: #63e2bb; }
+.card { -fx-background-color: #19242e; -fx-padding: 18; -fx-background-radius: 12; -fx-border-radius: 12; -fx-border-color: #30404d; }
+.section { -fx-font-size: 19px; -fx-font-weight: bold; }
+.metric { -fx-font-size: 44px; -fx-font-weight: bold; -fx-text-fill: #63e2bb; }
+.muted { -fx-text-fill: #a9bac8; -fx-font-size: 13px; }
+.item-head { -fx-font-weight: bold; -fx-font-size: 16px; }
+.link { -fx-text-fill: #8cb6ff; }
+.warning { -fx-text-fill: #ffc078; }
+.button,.check-box,.text-field { -fx-font-size: 13px; }
+.button { -fx-background-color: #283b4a; -fx-text-fill: #eff5fa; -fx-cursor: hand; -fx-background-radius: 6; -fx-padding: 6 10; }
+.button:hover { -fx-background-color: #364d5d; }
+.primary { -fx-background-color: #63e2bb; -fx-text-fill: #10171e; -fx-font-weight: bold; }
+.primary:hover { -fx-background-color: #8ae8cc; }
+.text-field { -fx-background-color: #111b24; -fx-text-fill: #eff5fa; -fx-prompt-text-fill: #a9bac8; -fx-border-color: #334351; -fx-border-radius: 5; -fx-padding: 6 8; }
+.list-view { -fx-background-color: #19242e; -fx-border-color: #334351; -fx-border-radius: 6; -fx-padding: 1; }
+.list-cell { -fx-background-color: #19242e; -fx-border-color: transparent transparent #2c3944 transparent; -fx-padding: 8 10; -fx-text-fill: #eff5fa; }
+.list-cell:empty { -fx-border-color: transparent; }
+.list-cell:filled:selected { -fx-background-color: #233b42; -fx-border-color: transparent transparent #63e2bb transparent; }
+.scroll-pane,.scroll-pane > .viewport { -fx-background-color: #10171e; }
+.progress-bar > .bar { -fx-background-color: #63e2bb; -fx-background-insets: 0; -fx-padding: 3; }
+.progress-bar > .track { -fx-background-color: #334351; }
+.tooltip { -fx-font-size: 13px; }
