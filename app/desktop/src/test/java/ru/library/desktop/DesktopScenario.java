@@ -6,84 +6,130 @@ import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.image.PixelFormat;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.PickResult;
+import javafx.scene.layout.GridPane;
 import javafx.stage.*;
 import javax.imageio.ImageIO;
 
 public class DesktopScenario {
   public static void main(String[] args) throws Exception {
+    var demo = ServiceScenario.seed();
     var launched = new Thread(() -> Application.launch(Desk.class), "javafx");
     launched.start();
     try {
-      await(() -> stage() != null && ready());
-      search("Белые ночи");
-      await(() -> ready() && listSize("books") == 1 && listSize("copies") == 3);
-      search("");
-      await(() -> ready() && listSize("books") >= 4);
-      var folder = System.getenv("LIBRARY_CAPTURE_DIR");
-      if (folder != null)
-        fx(
-            () -> {
-              snapshot(Path.of(folder, "desktop.png"));
-              return null;
-            });
-      int available = fx(DesktopScenario::stock);
+      await(() -> stage() != null && ready() && node("stockChart") != null);
+      capture("desktop.png");
+      search("Достоевский ночи");
+      await(
+          () ->
+              ready()
+                  && listSize("books") == 3
+                  && textExists("Нет в наличии")
+                  && textExists("Возврат по плану " + LibraryData.date(demo.nearestDue())));
+      capture("search.png");
       fx(
           () -> {
-            button("issue").fire();
-            return null;
-          },
-          false);
-      await(() -> dialog() != null && dialog().getScene().lookup("#ticket") != null);
-      fx(
-          () -> {
-            var scene = dialog().getScene();
-            ((TextField) scene.lookup("#ticket")).setText("ДЕМО-307");
-            ((Button) scene.lookup("#confirm")).fire();
-            return null;
-          });
-      await(() -> ready() && stock() == available - 1 && !button("receive").isDisabled());
-      if (folder != null)
-        fx(
-            () -> {
-              snapshot(Path.of(folder, "issued.png"));
-              return null;
-            });
-      fx(
-          () -> {
-            button("receive").fire();
-            return null;
-          },
-          false);
-      await(() -> dialog() != null && dialog().getScene().getRoot() instanceof DialogPane);
-      fx(
-          () -> {
-            var pane = (DialogPane) dialog().getScene().getRoot();
-            ((Button) pane.lookupButton(ButtonType.OK)).fire();
+            var matches = node("books");
+            var cell = matches.lookup(".match-unavailable");
+            Event.fireEvent(
+                cell,
+                new MouseEvent(
+                    MouseEvent.MOUSE_CLICKED,
+                    1,
+                    1,
+                    1,
+                    1,
+                    MouseButton.PRIMARY,
+                    1,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    true,
+                    new PickResult(cell, 1, 1)));
             return null;
           });
-      await(() -> ready() && stock() == available && !button("issue").isDisabled());
-      if (folder != null)
-        fx(
-            () -> {
-              snapshot(Path.of(folder, "returned.png"));
-              return null;
-            });
+      await(() -> ready() && listSize("copies") == 2 && enabled("receive"));
+      fire("closeBook");
+      await(() -> ready() && listSize("books") == 3);
+      search("Достоевский 2018");
+      await(() -> ready() && listSize("books") == 1 && textExists("В наличии  3 из 3"));
+      fx(
+          () -> {
+            var matches = (ListView<?>) node("books");
+            matches.getSelectionModel().selectFirst();
+            Event.fireEvent(
+                matches,
+                new KeyEvent(
+                    KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            return null;
+          });
+      await(() -> ready() && listSize("copies") == 3 && enabled("issue"));
+      capture("book.png");
+      fx(
+          () -> {
+            ((ListView<?>) node("copies")).getSelectionModel().select(1);
+            return null;
+          });
+      openDialog("issue");
+      fillForm(java.util.Map.of("ticket", "ДЕМО-307"));
+      await(() -> ready() && enabled("receive") && textExists("Доступно  2 из 3"));
+      capture("issued.png");
+      openDialog("receive");
+      confirmDialog();
+      await(() -> ready() && enabled("issue") && textExists("Доступно  3 из 3"));
+      capture("returned.png");
+      fire("bookHistory");
+      await(
+          () ->
+              ready()
+                  && node("loanHistory") instanceof TableView<?> table
+                  && table.getItems().size() == 2);
+      capture("history.png");
+      fire("navSTATS");
+      await(() -> ready() && node("trendChart") != null && textExists("Чаще всего выдавали"));
+      capture("statistics.png");
       fx(
           () -> {
             stage().setWidth(710);
             stage().setHeight(810);
             return null;
           });
-      await(() -> ready() && stage().getScene().getWidth() < 920);
-      if (folder != null)
-        fx(
-            () -> {
-              snapshot(Path.of(folder, "narrow.png"));
-              return null;
-            });
-      System.out.println("PASS: каталог, поиск, выдача, остаток, возврат, узкое окно");
+      await(
+          () ->
+              ready() && node("chartGrid") instanceof GridPane grid && grid.getColumnCount() == 1);
+      capture("narrow.png");
+      openDialog("navAddBook");
+      fillForm(
+          java.util.Map.of(
+              "title",
+              "Учебная карточка",
+              "author",
+              "Автор для приёмки",
+              "publicationYear",
+              "2024",
+              "genre",
+              "Тест"));
+      await(() -> ready() && textExists("Учебная карточка") && enabled("archiveBook"));
+      openDialog("navDeleteBook");
+      confirmDialog();
+      await(() -> ready() && textExists("В архиве"));
+      System.out.println(
+          "PASS: поиск, наличие, ближайший возврат, карточка, выдача и возврат, "
+              + "история, статистика, узкая компоновка, добавление и архивация");
     } finally {
       Platform.exit();
       launched.join(6000);
@@ -97,6 +143,53 @@ public class DesktopScenario {
           button("search").fire();
           return null;
         });
+  }
+
+  private static void fire(String id) throws Exception {
+    fx(
+        () -> {
+          button(id).fire();
+          return null;
+        });
+  }
+
+  private static void openDialog(String id) throws Exception {
+    fx(
+        () -> {
+          button(id).fire();
+          return null;
+        },
+        false);
+    await(() -> dialog() != null && dialog().getScene().getRoot() instanceof DialogPane);
+  }
+
+  private static void fillForm(java.util.Map<String, String> values) throws Exception {
+    fx(
+        () -> {
+          var scene = dialog().getScene();
+          values.forEach((key, value) -> ((TextField) scene.lookup("#" + key)).setText(value));
+          ((Button) scene.lookup("#confirm")).fire();
+          return null;
+        });
+  }
+
+  private static void confirmDialog() throws Exception {
+    fx(
+        () -> {
+          var pane = (DialogPane) dialog().getScene().getRoot();
+          ((Button) pane.lookupButton(ButtonType.OK)).fire();
+          return null;
+        });
+  }
+
+  private static void capture(String name) throws Exception {
+    var folder = System.getenv("LIBRARY_CAPTURE_DIR");
+    if (folder != null)
+      fx(
+          () -> {
+            snapshot(Path.of(folder, name));
+            return null;
+          });
   }
 
   private static void snapshot(Path file) throws Exception {
@@ -116,18 +209,25 @@ public class DesktopScenario {
   }
 
   private static int listSize(String id) {
-    return ((ListView<?>) stage().getScene().lookup("#" + id)).getItems().size();
+    return node(id) instanceof ListView<?> list ? list.getItems().size() : -1;
   }
 
   private static boolean ready() {
     var status = (Label) stage().getScene().lookup("#status");
-    return status != null
-        && status.getText().contains("На связи")
-        && !button("search").isDisabled();
+    return status != null && status.getText().contains("На связи");
   }
 
-  private static int stock() {
-    return Integer.parseInt(((Label) stage().getScene().lookup("#available")).getText());
+  private static boolean textExists(String text) {
+    return stage().getScene().getRoot().lookupAll(".label").stream()
+        .anyMatch(node -> node instanceof Label label && text.equals(label.getText()));
+  }
+
+  private static boolean enabled(String id) {
+    return button(id) != null && !button(id).isDisabled();
+  }
+
+  private static Node node(String id) {
+    return stage().getScene().lookup("#" + id);
   }
 
   private static Button button(String id) {
@@ -163,7 +263,17 @@ public class DesktopScenario {
       }
       Thread.sleep(100);
     }
-    throw new AssertionError("Не достигнуто ожидаемое состояние JavaFX");
+    capture("failed.png");
+    String state =
+        fx(
+            () -> {
+              var status = node("status");
+              var notice = node("notice");
+              return (status instanceof Label label ? label.getText() : "")
+                  + " "
+                  + (notice instanceof Label label ? label.getText() : "");
+            });
+    throw new AssertionError("Не достигнуто ожидаемое состояние JavaFX. " + state);
   }
 
   private static <T> T fx(Callable<T> action) throws Exception {

@@ -5,6 +5,7 @@ import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -18,11 +19,12 @@ public class Errors {
   @ExceptionHandler({
     HttpMessageNotReadableException.class,
     MethodArgumentNotValidException.class,
-    MethodArgumentTypeMismatchException.class
+    MethodArgumentTypeMismatchException.class,
+    HandlerMethodValidationException.class
   })
   ResponseEntity<ProblemDetail> invalid(Exception ex) {
     return problem(
-        HttpStatus.BAD_REQUEST, "Проверьте обязательные поля, длину строк и формат даты.");
+        HttpStatus.BAD_REQUEST, "Проверьте обязательные поля, длину строк и допустимые значения.");
   }
 
   @ExceptionHandler(DataIntegrityViolationException.class)

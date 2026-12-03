@@ -21,6 +21,7 @@ final class Forms {
     Dialog<Map<String, String>> dialog = new Dialog<>();
     dialog.initOwner(owner);
     dialog.setTitle(title);
+    style(dialog.getDialogPane(), owner);
     var ok = new ButtonType(action, ButtonBar.ButtonData.OK_DONE);
     dialog.getDialogPane().getButtonTypes().addAll(ok, ButtonType.CANCEL);
     ((Button) dialog.getDialogPane().lookupButton(ButtonType.CANCEL)).setText("Отмена");
@@ -52,7 +53,13 @@ final class Forms {
           for (var entry : fields.entrySet()) {
             int max = limits.get(entry.getKey());
             int length = entry.getValue().getText().strip().length();
-            if (length == 0 || length > max) {
+            if (entry.getKey().equals("publicationYear")) {
+              String year = entry.getValue().getText().strip();
+              if (!year.isEmpty() && (!year.matches("[0-9]{1,4}") || Integer.parseInt(year) == 0)) {
+                message = "Укажите год от 1 до 9999 или оставьте поле пустым.";
+                break;
+              }
+            } else if (length == 0 || length > max) {
               message = labels.get(entry.getKey()) + " — от 1 до " + max + " знаков.";
               break;
             }
@@ -75,5 +82,9 @@ final class Forms {
           return values;
         });
     return dialog.showAndWait();
+  }
+
+  static void style(DialogPane pane, Window owner) {
+    pane.getStylesheets().addAll(owner.getScene().getStylesheets());
   }
 }

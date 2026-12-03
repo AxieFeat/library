@@ -2,7 +2,7 @@ name: library-coursework
 services:
   catalog:
     build:
-      context: ../app
+      context: .
       target: catalog
     environment:
       SERVER_ADDRESS: 0.0.0.0
@@ -20,7 +20,7 @@ services:
       start_period: 30s
   circulation:
     build:
-      context: ../app
+      context: .
       target: circulation
     environment:
       SERVER_ADDRESS: 0.0.0.0

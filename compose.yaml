@@ -1,3 +1,0 @@
-name: library-coursework
-include:
-  - infra/compose.yaml

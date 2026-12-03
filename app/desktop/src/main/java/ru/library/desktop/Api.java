@@ -15,6 +15,19 @@ final class Api {
   private final HttpClient http =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
+  static final class HttpFailure extends IOException {
+    private final int status;
+
+    HttpFailure(int status, String detail) {
+      super(detail);
+      this.status = status;
+    }
+
+    int status() {
+      return status;
+    }
+  }
+
   Api(String base) {
     this.base = base.replaceFirst("/+$", "");
   }
@@ -53,7 +66,7 @@ final class Api {
       } catch (IOException ignored) {
         /* Сервер вернул ответ без JSON. */
       }
-      throw new IOException(message);
+      throw new HttpFailure(reply.statusCode(), message);
     }
     return JSON.readTree(reply.body());
   }

@@ -12,12 +12,19 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/books")
 public class Books {
   public record Book(
-      long id, String title, String author, String genre, boolean archived, long version) {}
+      long id,
+      String title,
+      String author,
+      String genre,
+      boolean archived,
+      long version,
+      Integer publicationYear) {}
 
   public record Details(
       @NotBlank @Size(max = 180) String title,
       @NotBlank @Size(max = 120) String author,
-      @NotBlank @Size(max = 60) String genre) {}
+      @NotBlank @Size(max = 60) String genre,
+      @Min(1) @Max(9999) Integer publicationYear) {}
 
   public record Edit(@NotNull @PositiveOrZero Long version, @Valid @NotNull Details details) {}
 
@@ -29,14 +36,20 @@ public class Books {
 
   @GetMapping
   public List<Book> list(
-      @RequestParam(defaultValue = "") String q,
-      @RequestParam(defaultValue = "") String genre,
+      @RequestParam(defaultValue = "") @Size(max = 240) String q,
+      @RequestParam(defaultValue = "") @Size(max = 60) String genre,
       @RequestParam(defaultValue = "false") boolean archived) {
     return db.sql(
             """
                 select * from books where archived = :archive
                 and (:genre = '' or lower(genre) = lower(:genre))
-                and (strpos(lower(title), lower(:query)) > 0 or strpos(lower(author), lower(:query)) > 0)
+                and not exists (
+                    select 1 from regexp_split_to_table(lower(:query), '[[:space:]]+') as word(token)
+                    where word.token <> ''
+                      and strpos(lower(title), word.token) = 0
+                      and strpos(lower(author), word.token) = 0
+                      and word.token <> coalesce(publication_year::text, '')
+                )
                 order by lower(title), id
                 """)
         .param("archive", archived)
@@ -58,8 +71,15 @@ public class Books {
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public Book create(@Valid @RequestBody Details input) {
-    return db.sql("insert into books(title,author,genre) values(?,?,?) returning *")
-        .params(input.title().strip(), input.author().strip(), input.genre().strip())
+    return db.sql(
+            """
+            insert into books(title, author, genre, publication_year)
+            values(:title, :author, :genre, :year) returning *
+            """)
+        .param("title", input.title().strip())
+        .param("author", input.author().strip())
+        .param("genre", input.genre().strip())
+        .param("year", input.publicationYear(), java.sql.Types.INTEGER)
         .query(Book.class)
         .single();
   }
@@ -69,15 +89,16 @@ public class Books {
     Details details = input.details();
     return db.sql(
             """
-                update books set title=?, author=?, genre=?, version=version+1
-                where id=? and version=? and not archived returning *
+                update books set title=:title, author=:author, genre=:genre,
+                    publication_year=:year, version=version+1
+                where id=:id and version=:version and not archived returning *
                 """)
-        .params(
-            details.title().strip(),
-            details.author().strip(),
-            details.genre().strip(),
-            id,
-            input.version())
+        .param("title", details.title().strip())
+        .param("author", details.author().strip())
+        .param("genre", details.genre().strip())
+        .param("year", details.publicationYear(), java.sql.Types.INTEGER)
+        .param("id", id)
+        .param("version", input.version())
         .query(Book.class)
         .optional()
         .orElseThrow(() -> changed(id));

@@ -17,3 +17,7 @@ tasks.register<JavaExec>("verifyDesktop") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("ru.library.desktop.DesktopScenario")
 }
+tasks.register<JavaExec>("verifyServices") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("ru.library.desktop.ServiceScenario")
+}
