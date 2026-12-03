@@ -13,6 +13,32 @@ dependencies {
 }
 application { mainClass.set("ru.library.desktop.Launcher") }
 
+tasks.named<CreateStartScripts>("startScripts") {
+    doLast {
+        val script = windowsScript
+        val generated = script.readText()
+        val newline = if ("\r\n" in generated) "\r\n" else "\n"
+        val classpath = Regex("""(?m)^set CLASSPATH=[^\r\n]+""")
+        val launch = Regex("""(?m)^"%JAVA_EXE%"[^\r\n]* -classpath [^\r\n]+""")
+        check(classpath.findAll(generated).count() == 1 && launch.findAll(generated).count() == 1) {
+            "The Windows launcher format changed. Check its relative classpath setup."
+        }
+        // cmd.exe can lose characters in an absolute classpath after a Unicode ZIP is unpacked.
+        val portable = classpath.replace(generated) { it.value.replace("%APP_HOME%\\lib\\", "lib\\") }
+        script.writeText(launch.replace(portable) {
+            listOf(
+                "pushd \"%APP_HOME%\"",
+                "if errorlevel 1 goto fail",
+                it.value,
+                "set \"DESKTOP_JAVA_EXIT=%ERRORLEVEL%\"",
+                "popd",
+                """if not ""=="%DESKTOP_EXIT_CONSOLE%" exit %DESKTOP_JAVA_EXIT%""",
+                "exit /b %DESKTOP_JAVA_EXIT%",
+            ).joinToString(newline)
+        })
+    }
+}
+
 tasks.register<JavaExec>("verifyDesktop") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("ru.library.desktop.DesktopScenario")
