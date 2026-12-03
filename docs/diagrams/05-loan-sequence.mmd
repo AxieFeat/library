@@ -1,0 +1,43 @@
+---
+config:
+  theme: base
+  themeVariables:
+    background: "#ffffff"
+    fontFamily: "Arial, sans-serif"
+    fontSize: "16px"
+    primaryColor: "#e7f2ef"
+    primaryTextColor: "#1f2933"
+    primaryBorderColor: "#526777"
+    lineColor: "#2b8a72"
+    secondaryColor: "#edf1f5"
+    secondaryTextColor: "#1f2933"
+    secondaryBorderColor: "#526777"
+    tertiaryColor: "#f5f7f8"
+    tertiaryTextColor: "#1f2933"
+    tertiaryBorderColor: "#a8b7c2"
+    clusterBkg: "#f8fafb"
+    clusterBorder: "#a8b7c2"
+    edgeLabelBackground: "#ffffff"
+    actorBkg: "#e7f2ef"
+    actorBorder: "#526777"
+    actorTextColor: "#1f2933"
+    signalColor: "#2b8a72"
+    signalTextColor: "#1f2933"
+---
+sequenceDiagram
+    actor L as Библиотекарь
+    participant UI as JavaFX-клиент
+    participant C as Сервис обращения фонда
+    participant DB as PostgreSQL circulation
+    L->>UI: Выбрать экземпляр и указать билет и срок
+    UI->>C: POST /loans
+    C->>DB: SELECT копию FOR UPDATE
+    DB-->>C: Идентификатор под блокировкой
+    C->>DB: INSERT выдачу с проверкой уникальности
+    DB-->>C: Запись выдачи или конфликт
+    C-->>UI: 201 Created, 409 Conflict или 404 Not Found
+    L->>UI: Принять возврат
+    UI->>C: POST /loans/{id}/return
+    C->>DB: UPDATE только открытой выдачи
+    DB-->>C: Закрытая запись или нет изменений
+    C-->>UI: 200 OK, 409 Conflict или 404 Not Found

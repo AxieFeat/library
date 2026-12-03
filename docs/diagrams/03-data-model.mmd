@@ -1,0 +1,44 @@
+---
+config:
+  theme: base
+  themeVariables:
+    background: "#ffffff"
+    fontFamily: "Arial, sans-serif"
+    fontSize: "16px"
+    primaryColor: "#edf1f5"
+    primaryTextColor: "#1f2933"
+    primaryBorderColor: "#526777"
+    lineColor: "#526777"
+    secondaryColor: "#edf1f5"
+    tertiaryColor: "#f5f7f8"
+    borderColorArray: ["#526777", "#526777", "#526777"]
+    bkgColorArray: ["#edf1f5", "#edf1f5", "#edf1f5"]
+  class:
+    hideEmptyMembersBox: true
+---
+classDiagram
+    direction LR
+    class BOOK {
+        bigint id PK
+        varchar title
+        varchar author
+        integer publication_year nullable
+        varchar genre
+        boolean archived
+        bigint version
+    }
+    class COPY {
+        bigint id PK
+        bigint book_id
+        varchar inventory UK
+    }
+    class LOAN {
+        bigint id PK
+        bigint copy_id FK
+        varchar ticket
+        date issued_on
+        date due_on
+        date returned_on nullable
+    }
+    BOOK "1" .. "0..*" COPY : book_id по REST без FK
+    COPY "1" --> "0..*" LOAN : copy_id

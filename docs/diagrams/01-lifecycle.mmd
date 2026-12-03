@@ -1,0 +1,37 @@
+---
+config:
+  theme: base
+  themeVariables:
+    background: "#ffffff"
+    fontFamily: "Arial, sans-serif"
+    fontSize: "16px"
+    primaryColor: "#e7f2ef"
+    primaryTextColor: "#1f2933"
+    primaryBorderColor: "#526777"
+    lineColor: "#2b8a72"
+    secondaryColor: "#edf1f5"
+    secondaryTextColor: "#1f2933"
+    secondaryBorderColor: "#526777"
+    tertiaryColor: "#f5f7f8"
+    tertiaryTextColor: "#1f2933"
+    tertiaryBorderColor: "#a8b7c2"
+    clusterBkg: "#f8fafb"
+    clusterBorder: "#a8b7c2"
+    edgeLabelBackground: "#ffffff"
+    actorBkg: "#e7f2ef"
+    actorBorder: "#526777"
+    actorTextColor: "#1f2933"
+    signalColor: "#2b8a72"
+    signalTextColor: "#1f2933"
+---
+flowchart LR
+    card["Карточка книги<br/>название · автор · жанр<br/>год издания, если указан<br/>версия · архив"] -->|сводка из циркуляции| stock["Экземпляры<br/>всего · доступно · ближайший срок возврата"]
+    stock -->|выбор свободного экземпляра| loan["Выдача<br/>номер билета · срок возврата"]
+    loan -->|возврат| history["История выдач<br/>открытые и закрытые записи"]
+    card -.->|архивация скрывает карточку из обычного поиска| archived["Архивная карточка"]
+    archived -.->|сохраняются| stock
+    archived -.->|сохраняется| history
+    classDef catalog fill:#e7f2ef,stroke:#526777,color:#1f2933,stroke-width:1.5px;
+    classDef circulation fill:#edf1f5,stroke:#526777,color:#1f2933,stroke-width:1.5px;
+    class card,archived catalog;
+    class stock,loan,history circulation;
