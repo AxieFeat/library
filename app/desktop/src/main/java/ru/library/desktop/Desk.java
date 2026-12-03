@@ -6,7 +6,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -19,7 +18,6 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -27,9 +25,7 @@ import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
-import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
-import javafx.scene.shape.Circle;
 import javafx.scene.shape.SVGPath;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -68,25 +64,21 @@ public class Desk extends Application {
     }
   }
 
-  private record Row(Match match) {}
-
   private final LibraryData data = new LibraryData();
   private final ExecutorService io = Executors.newFixedThreadPool(3);
   private final PauseTransition debounce = new PauseTransition(Duration.millis(260));
-  private final VBox sidebar = new VBox(7);
-  private final VBox content = new VBox(16);
+  private final VBox content = new VBox(17);
   private final ScrollPane scroll = new ScrollPane(content);
-  private final Label status = label("Подключение", "connection");
-  private final Circle statusDot = new Circle(3.5);
   private final Label notice = label("", "notice");
-  private final Label searchNotice = label("", "notice");
-  private final TextField query = new TextField();
-  private final TextField genre = new TextField();
-  private final CheckBox archive = new CheckBox("Архив");
-  private final ListView<Row> matches = new ListView<>();
-  private final Label matchCount = label("", "muted");
   private final VBox charts = new VBox(16);
   private final Label chartNotice = label("", "muted");
+  private final BookSearch searchView =
+      new BookSearch(this::loadSearch, this::scheduleSearch, this::openBook);
+  private final Deque<Book> recent = new ArrayDeque<>();
+  private final ConnectionMonitor connection =
+      new ConnectionMonitor(data, this::onConnectionChange);
+  private WorkspaceShell shell;
+
   private final Deque<Long> historyPages = new ArrayDeque<>();
   private final Map<Page, Button> navigation = new LinkedHashMap<>();
   private Page page = Page.HOME;
@@ -102,8 +94,6 @@ public class Desk extends Application {
   private boolean writing;
   private boolean pageLoading;
   private boolean searchLoading;
-  private boolean pageFailed;
-  private boolean searchFailed;
   private Future<?> pageTask;
   private Future<?> searchTask;
   private long pageRevision;
@@ -113,70 +103,44 @@ public class Desk extends Application {
   @Override
   public void start(Stage window) {
     stage = window;
-    var title = label("Библиотека", "brand");
-    var mark =
-        new StackPane(icon("M2 4 Q6 3 10 6 Q14 3 18 4 V15 Q14 14 10 17 Q6 14 2 15 Z M10 6 V17"));
-    mark.getStyleClass().add("brand-mark");
-    mark.setMinSize(36, 36);
-    mark.setMaxSize(36, 36);
-    statusDot.getStyleClass().add("status-dot");
-    status.setGraphic(statusDot);
-    status.setId("status");
-    var refresh = button("Обновить", "retry", this::reload);
-    var header = new HBox(12, mark, title, spacer(), status, refresh);
-    header.setAlignment(Pos.CENTER_LEFT);
-    header.getStyleClass().add("header");
+    shell =
+        new WorkspaceShell(
+            content,
+            scroll,
+            () -> {
+              connection.probe();
+              reload();
+            },
+            this::focusSearch);
+    addNavigation("Работа с фондом", Page.HOME, Page.CATALOG, Page.HISTORY);
+    addNavigation("Аналитика", Page.STATS);
+    shell.group("Действия");
+    shell.addLink(
+        "Добавить книгу",
+        "navAddBook",
+        "M4 10 H16 M10 4 V16",
+        () -> {
+          if (writing) return;
+          go(Page.CATALOG);
+          editBook(null);
+        });
+    shell.addLink(
+        "Удалить книгу",
+        "navDeleteBook",
+        "M3 5 H17 M7 5 V3 H13 V5 M5 5 L6 17 H14 L15 5 M8 8 V14 M12 8 V14",
+        () -> {
+          if (writing) return;
+          if (page == Page.DETAIL && activeBook != null && !activeBook.archived()) {
+            removeBook(activeBook);
+          } else {
+            go(Page.CATALOG);
+            showNotice("Откройте карточку книги, которую хотите удалить из каталога.", false);
+          }
+        });
 
-    for (var destination : List.of(Page.HOME, Page.STATS, Page.CATALOG, Page.HISTORY)) {
-      var link = button(destination.title, "nav" + destination.name(), () -> go(destination));
-      link.setGraphic(icon(destination.icon));
-      link.setMaxWidth(Double.MAX_VALUE);
-      link.getStyleClass().add("nav-link");
-      sidebar.getChildren().add(link);
-      navigation.put(destination, link);
-    }
-    sidebar.getStyleClass().add("sidebar");
-    sidebar.getChildren().add(new Separator());
-    sidebar
-        .getChildren()
-        .add(
-            sideAction(
-                "Добавить книгу",
-                "navAddBook",
-                "M4 10 H16 M10 4 V16",
-                () -> {
-                  if (writing) return;
-                  go(Page.CATALOG);
-                  editBook(null);
-                }));
-    sidebar
-        .getChildren()
-        .add(
-            sideAction(
-                "Удалить книгу",
-                "navDeleteBook",
-                "M3 5 H17 M7 5 V3 H13 V5 M5 5 L6 17 H14 L15 5 M8 8 V14 M12 8 V14",
-                () -> {
-                  if (writing) return;
-                  if (page == Page.DETAIL && activeBook != null && !activeBook.archived()) {
-                    removeBook(activeBook);
-                  } else {
-                    go(Page.CATALOG);
-                    showNotice(
-                        "Откройте карточку книги, которую хотите удалить из каталога.", false);
-                  }
-                }));
-    sidebar.setPrefWidth(200);
-    var frame = new BorderPane(scroll, header, null, null, sidebar);
-    frame.getStyleClass().add("dashboard");
-    scroll.getStyleClass().add("page-scroll");
-    scroll.setFitToWidth(true);
-    scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-    content.getStyleClass().add("page");
     notice.setWrapText(true);
-    searchNotice.setWrapText(true);
     notice.setId("notice");
-    var scene = new Scene(frame, 1280, 850);
+    var scene = new Scene(shell, 1280, 850);
     scene
         .getStylesheets()
         .add(Objects.requireNonNull(getClass().getResource("/desk.css")).toExternalForm());
@@ -188,122 +152,48 @@ public class Desk extends Application {
     window.setMinWidth(650);
     window.setMinHeight(550);
     window.setScene(scene);
-    scroll.viewportBoundsProperty().addListener((o, a, b) -> layoutPage(b.getWidth()));
-    setupSearch();
+    debounce.setOnFinished(e -> loadSearch());
     window.show();
     render();
+    connection.start();
   }
 
-  private void layoutPage(double width) {
-    sidebar.setPrefWidth(stage.getWidth() < 850 ? 166 : 200);
-    double margin = Math.max(24, (width - 1060) / 2);
-    content.setPadding(new Insets(25, margin, 28, margin));
+  private void addNavigation(String group, Page... pages) {
+    shell.group(group);
+    for (var destination : pages) {
+      var link =
+          shell.addLink(
+              destination.title,
+              "nav" + destination.name(),
+              destination.icon,
+              () -> go(destination));
+      navigation.put(destination, link);
+    }
   }
 
-  private void setupSearch() {
-    query.setId("query");
-    query.setPromptText("Название, автор или год издания");
-    query.setAccessibleText("Поиск по названию, автору и году издания");
-    query.setTextFormatter(
-        new TextFormatter<>(change -> change.getControlNewText().length() <= 240 ? change : null));
-    genre.setId("genreFilter");
-    genre.setPromptText("Жанр");
-    genre.setTextFormatter(
-        new TextFormatter<>(change -> change.getControlNewText().length() <= 60 ? change : null));
-    archive.setId("archiveFilter");
-    query.textProperty().addListener((o, a, b) -> scheduleSearch());
-    genre.textProperty().addListener((o, a, b) -> scheduleSearch());
-    archive.setOnAction(e -> loadSearch());
-    query.setOnAction(e -> loadSearch());
-    genre.setOnAction(e -> loadSearch());
-    debounce.setOnFinished(e -> loadSearch());
-    matches.setId("books");
-    matches.setPlaceholder(label("Начните поиск по каталогу", "muted"));
-    matches.setCellFactory(
-        view ->
-            new ListCell<>() {
-              @Override
-              protected void updateItem(Row row, boolean empty) {
-                super.updateItem(row, empty);
-                getStyleClass().removeAll("match-divider", "match-unavailable");
-                setGraphic(null);
-                setText(null);
-                if (empty || row == null) return;
-                double height = row.match == null ? 34 : 60;
-                setMinHeight(height);
-                setPrefHeight(height);
-                if (row.match == null) {
-                  getStyleClass().add("match-divider");
-                  var line = new Separator();
-                  setGraphic(new VBox(5, line, label("Нет в наличии", "muted")));
-                } else {
-                  if (row.match.availability() == Availability.UNAVAILABLE)
-                    getStyleClass().add("match-unavailable");
-                  setGraphic(matchNode(row.match));
-                }
-              }
-            });
-    matches.setOnMouseClicked(
-        e -> {
-          if (e.getButton() != MouseButton.PRIMARY) return;
-          Node target = e.getPickResult().getIntersectedNode();
-          while (target != null && !(target instanceof ListCell<?>)) target = target.getParent();
-          if (target instanceof ListCell<?> cell
-              && cell.getItem() instanceof Row row
-              && row.match != null) openBook(row.match.book().id());
-        });
-    matches.addEventFilter(
-        javafx.scene.input.KeyEvent.KEY_PRESSED,
-        e -> {
-          var selected = matches.getSelectionModel().getSelectedItem();
-          if (e.getCode() == KeyCode.ENTER && selected != null && selected.match != null) {
-            openBook(selected.match.book().id());
-            e.consume();
-          }
-        });
-  }
-
-  private Node matchNode(Match match) {
-    var book = match.book();
-    var stock = match.stock();
-    var identity = new VBox(3, label(book.title(), "item-title"), label(book.subtitle(), "muted"));
-    identity.setMinWidth(0);
-    HBox.setHgrow(identity, Priority.ALWAYS);
-    var availability =
-        switch (match.availability()) {
-          case UNKNOWN -> new VBox(label("Наличие неизвестно", "muted"));
-          case AVAILABLE ->
-              new VBox(label("В наличии  " + stock.available() + " из " + stock.total(), "mint"));
-          case UNAVAILABLE ->
-              new VBox(
-                  3,
-                  label(stock.total() == 0 ? "Нет экземпляров" : "Нет в наличии", "muted"),
-                  label(
-                      stock.nearestDue() == null
-                          ? ""
-                          : "Возврат по плану " + date(stock.nearestDue()),
-                      "muted"));
-        };
-    availability.setAlignment(Pos.CENTER_RIGHT);
-    var row = new HBox(15, identity, availability, label("›", "row-arrow"));
-    row.setAlignment(Pos.CENTER_LEFT);
-    row.setMinWidth(0);
-    row.prefWidthProperty().bind(matches.widthProperty().subtract(44));
-    return row;
+  private void onConnectionChange(
+      ConnectionMonitor.State previous, ConnectionMonitor.State current) {
+    if (!current.healthy()) {
+      shell.showConnection(
+          "Связь прервана", current.description() + " Проверка повторится автоматически.", true);
+    } else if (previous != null && !previous.healthy()) {
+      shell.showConnection("Связь восстановлена", "Данные текущего раздела обновляются.", false);
+      if (!writing) reload();
+    }
   }
 
   private void scheduleSearch() {
     if (page != Page.HOME && page != Page.CATALOG) return;
     cancelSearch();
-    matches.getItems().clear();
-    matches.setPlaceholder(label("Поиск…", "muted"));
+    searchLoading = true;
+    searchView.loading(true);
+    refreshStatus();
     debounce.playFromStart();
   }
 
   private void focusSearch() {
     if (page != Page.HOME && page != Page.CATALOG) go(Page.HOME);
-    query.requestFocus();
-    query.selectAll();
+    searchView.focus();
   }
 
   private void go(Page destination) {
@@ -332,6 +222,7 @@ public class Desk extends Application {
             button.pseudoClassStateChanged(
                 javafx.css.PseudoClass.getPseudoClass("current"),
                 destination == (page == Page.DETAIL ? detailOrigin : page)));
+    shell.location(page == Page.DETAIL ? detailOrigin.title + "  /  Карточка" : page.title);
     showNotice("", false);
     switch (page) {
       case HOME, CATALOG -> renderSearchPage();
@@ -342,32 +233,46 @@ public class Desk extends Application {
   }
 
   private void renderSearchPage() {
-    var home = page == Page.HOME;
+    boolean home = page == Page.HOME;
     var title = label(home ? "Поиск по библиотеке" : "Каталог книг", "page-title");
-    var heading = new HBox(12, title, spacer());
-    heading.setAlignment(Pos.CENTER_LEFT);
-    if (!home)
-      heading
-          .getChildren()
-          .add(writeButton("Добавить книгу", "newBook", () -> editBook(null), true));
-    var searchIcon = icon("M8 3 A5 5 0 1 0 8 13 A5 5 0 1 0 8 3 M12 12 L17 17");
-    var find = button("Найти", "search", this::loadSearch);
-    var keys = label("Ctrl K", "shortcut");
-    var field = new HBox(11, searchIcon, query, keys, find);
-    field.setAlignment(Pos.CENTER_LEFT);
-    field.getStyleClass().add("search-field");
-    HBox.setHgrow(query, Priority.ALWAYS);
-    var filters = new HBox(12, genre, archive, spacer(), matchCount);
-    filters.setAlignment(Pos.CENTER_LEFT);
-    var panel = card(field, filters, searchNotice, matches);
-    panel.getStyleClass().add("search-card");
-    content.getChildren().addAll(heading, notice, panel);
+    if (home) {
+      var hero =
+          new VBox(
+              7, title, label("Ищите издания, проверяйте наличие и открывайте карточки.", "muted"));
+      hero.getStyleClass().add("search-hero");
+      hero.setAlignment(Pos.CENTER);
+      content.getChildren().add(hero);
+    } else {
+      var heading =
+          new HBox(
+              12,
+              title,
+              spacer(),
+              writeButton("Добавить книгу", "newBook", () -> editBook(null), true));
+      heading.setAlignment(Pos.CENTER_LEFT);
+      content.getChildren().add(heading);
+    }
+    content.getChildren().addAll(notice, searchView.view(!home));
     if (home) {
       charts.getChildren().clear();
       content.getChildren().addAll(analyticsHeader("Статистика фонда", true), chartNotice, charts);
+      if (!recent.isEmpty()) content.getChildren().add(recentBooks());
       loadAnalytics();
     }
     loadSearch();
+  }
+
+  private VBox recentBooks() {
+    var group = new VBox(9, label("Недавно открытые книги", "section-title"));
+    var links = new FlowPane(8, 8);
+    for (var book : recent) {
+      var title = LibraryData.editionTitle(Map.of(book.id(), book), book.id());
+      var link = button(title + "  ›", "recentBook" + book.id(), () -> openBook(book.id()));
+      link.getStyleClass().add("recent-book");
+      links.getChildren().add(link);
+    }
+    group.getChildren().add(links);
+    return group;
   }
 
   private void loadSearch() {
@@ -375,24 +280,20 @@ public class Desk extends Application {
     if (page != Page.HOME && page != Page.CATALOG) return;
     cancelSearch();
     long revision = searchRevision;
-    String text = query.getText(), category = genre.getText();
-    boolean archived = archive.isSelected();
+    var criteria = searchView.criteria();
     searchLoading = true;
-    searchFailed = false;
-    setNotice(searchNotice, "", false);
+    searchView.loading(false);
     refreshStatus();
-    matchCount.setText("Поиск…");
     searchTask =
         io.submit(
             () -> {
               try {
-                var result = data.search(text, category, archived);
+                var result = data.search(criteria.query(), criteria.genre(), criteria.archived());
                 Platform.runLater(
                     () -> {
                       if (revision != searchRevision) return;
                       searchLoading = false;
-                      searchFailed = !result.warning().isEmpty();
-                      showMatches(result);
+                      searchView.display(result);
                       refreshStatus();
                     });
               } catch (Exception ex) {
@@ -400,36 +301,11 @@ public class Desk extends Application {
                     () -> {
                       if (revision != searchRevision) return;
                       searchLoading = false;
-                      searchFailed = true;
-                      matches.getItems().clear();
-                      matches.setPrefHeight(112);
-                      matches.setPlaceholder(label("Поиск недоступен", "muted"));
-                      matchCount.setText("");
-                      setNotice(searchNotice, message(ex), true);
+                      searchView.failure(message(ex));
                       refreshStatus();
                     });
               }
             });
-  }
-
-  private void showMatches(Search search) {
-    var rows = FXCollections.<Row>observableArrayList();
-    boolean divided = false;
-    for (var match : search.matches()) {
-      if (!divided && match.availability() == Availability.UNAVAILABLE) {
-        if (!rows.isEmpty()) rows.add(new Row(null));
-        divided = true;
-      }
-      rows.add(new Row(match));
-    }
-    matches.setItems(rows);
-    matches.getSelectionModel().clearSelection();
-    int rowsHeight = search.matches().size() * 60;
-    if (rows.size() > search.matches().size()) rowsHeight += 34;
-    matches.setPrefHeight(Math.max(103, Math.min(244, rowsHeight + 4)));
-    matches.setPlaceholder(label("Ничего не найдено", "muted"));
-    matchCount.setText("Найдено  " + search.matches().size());
-    setNotice(searchNotice, search.warning(), searchFailed);
   }
 
   private HBox analyticsHeader(String title, boolean overview) {
@@ -475,36 +351,18 @@ public class Desk extends Application {
         () -> data.statistics(period, complete),
         result -> {
           chartStatus(result.warning());
-          pageFailed = !result.warning().isEmpty();
           var stats = result.statistics();
-          var chartGrid = new GridPane();
+          var chartGrid =
+              new ResponsiveColumns(
+                  DashboardCharts.trend(stats.days()),
+                  DashboardCharts.stock(stats.stock()),
+                  62,
+                  710);
           chartGrid.setId("chartGrid");
-          chartGrid.setHgap(16);
-          chartGrid.setVgap(16);
-          var trend = DashboardCharts.trend(stats.days());
-          var stock = DashboardCharts.stock(stats.stock());
-          final Consumer<Boolean> arrange =
-              wide -> {
-                chartGrid.getChildren().clear();
-                chartGrid.getColumnConstraints().setAll(column(wide ? 55 : 100));
-                if (wide) chartGrid.getColumnConstraints().add(column(45));
-                chartGrid.add(trend, 0, 0);
-                chartGrid.add(stock, wide ? 1 : 0, wide ? 0 : 1);
-              };
-          chartGrid
-              .widthProperty()
-              .addListener(
-                  (o, a, b) -> {
-                    boolean wide = b.doubleValue() >= 710;
-                    if (wide != (chartGrid.getColumnConstraints().size() == 2))
-                      arrange.accept(wide);
-                  });
-          arrange.accept(
-              content.getWidth() - content.getPadding().getLeft() - content.getPadding().getRight()
-                  >= 710);
           charts.getChildren().setAll(chartGrid);
           if (complete) {
             var popular = card(label("Чаще всего выдавали", "section-title"));
+            popular.setId("popularBooks");
             if (stats.popular().isEmpty())
               popular.getChildren().add(label("За этот период выдач не было", "muted"));
             for (var entry : stats.popular()) {
@@ -550,6 +408,12 @@ public class Desk extends Application {
   private void showDetail(VBox panel, Detail info) {
     var book = info.book();
     activeBook = book;
+    if (detailOrigin != Page.DETAIL) {
+      recent.removeIf(item -> item.id() == book.id());
+      recent.addFirst(book);
+      if (recent.size() > 5) recent.removeLast();
+    }
+    shell.location(detailOrigin.title + "  /  " + book.title());
     var title = label(book.title(), "page-title");
     title.setWrapText(true);
     var bookHeader = card(title, label(book.subtitle(), "muted"));
@@ -565,7 +429,6 @@ public class Desk extends Application {
                       "Удалить из каталога", "archiveBook", () -> removeBook(book), false)));
     panel.getChildren().setAll(bookHeader);
     if (!info.warning().isEmpty()) {
-      pageFailed = true;
       showNotice(info.warning(), true);
       return;
     }
@@ -666,7 +529,7 @@ public class Desk extends Application {
                   label(
                       entry.state(),
                       entry.state().equals("Просрочен") ? "warning-text" : "strong")));
-    panel.getChildren().addAll(inventory, history);
+    panel.getChildren().add(new ResponsiveColumns(inventory, history, 57, 840));
   }
 
   private void renderHistoryPage() {
@@ -708,8 +571,7 @@ public class Desk extends Application {
   }
 
   private void showHistory(VBox panel, History history) {
-    pageFailed = !history.warning().isEmpty();
-    showNotice(history.warning(), pageFailed);
+    showNotice(history.warning(), !history.warning().isEmpty());
     var table = new TableView<>(FXCollections.observableArrayList(history.entries()));
     table.setId("loanHistory");
     table.setPlaceholder(label("Выдач по этим условиям нет", "muted"));
@@ -880,13 +742,13 @@ public class Desk extends Application {
   private void cancelSearch() {
     ++searchRevision;
     if (searchTask != null) searchTask.cancel(true);
-    searchLoading = searchFailed = false;
+    searchLoading = false;
   }
 
   private void cancelPage() {
     ++pageRevision;
     if (pageTask != null) pageTask.cancel(true);
-    pageLoading = pageFailed = false;
+    pageLoading = false;
   }
 
   private <T> void read(Callable<T> work, Consumer<T> success, Consumer<String> failure) {
@@ -911,7 +773,6 @@ public class Desk extends Application {
                     () -> {
                       if (revision != pageRevision) return;
                       pageLoading = false;
-                      pageFailed = true;
                       failure.accept(message(ex));
                       refreshStatus();
                     });
@@ -922,6 +783,7 @@ public class Desk extends Application {
   private <T> void write(Callable<T> work, Consumer<T> success, String completion) {
     if (writing) return;
     writing = true;
+    refreshStatus();
     var origin = page;
     var bookId = detailId;
     showNotice("Сохранение…", false);
@@ -954,17 +816,14 @@ public class Desk extends Application {
   }
 
   private void refreshStatus() {
-    var partial = pageFailed || searchFailed;
-    status.setText(
-        pageLoading || searchLoading ? "Обмен данными" : partial ? "Проверьте связь" : "На связи");
-    status.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("offline"), partial);
+    shell.setBusy(pageLoading || searchLoading || writing);
   }
 
   private void showNotice(String message, boolean warning) {
     setNotice(notice, message, warning);
   }
 
-  private static void setNotice(Label label, String message, boolean warning) {
+  static void setNotice(Label label, String message, boolean warning) {
     label.setText(message);
     label.setVisible(!message.isEmpty());
     label.setManaged(!message.isEmpty());
@@ -1002,29 +861,14 @@ public class Desk extends Application {
     return card;
   }
 
-  private static ColumnConstraints column(double percent) {
-    var column = new ColumnConstraints();
-    column.setMinWidth(0);
-    column.setPercentWidth(percent);
-    return column;
-  }
-
-  private static SVGPath icon(String path) {
+  static SVGPath icon(String path) {
     var icon = new SVGPath();
     icon.setContent(path);
     icon.getStyleClass().add("glyph");
     return icon;
   }
 
-  private static Button sideAction(String text, String id, String path, Runnable action) {
-    var link = button(text, id, action);
-    link.setGraphic(icon(path));
-    link.getStyleClass().add("nav-link");
-    link.setMaxWidth(Double.MAX_VALUE);
-    return link;
-  }
-
-  private static Button button(String text, String id, Runnable action) {
+  static Button button(String text, String id, Runnable action) {
     var button = new Button(text);
     if (!id.isEmpty()) button.setId(id);
     button.setOnAction(e -> action.run());
@@ -1034,6 +878,7 @@ public class Desk extends Application {
   @Override
   public void stop() {
     debounce.stop();
+    connection.close();
     io.shutdownNow();
   }
 }

@@ -16,10 +16,10 @@ import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 
 final class DashboardCharts {
-  private static final Color MINT = Color.web("#63e2bb");
-  private static final Color BLUE = Color.web("#8cb6ff");
-  private static final Color GRID = Color.web("#334351");
-  private static final Color MUTED = Color.web("#a9bac8");
+  private static final Color MINT = Color.web("#146756");
+  private static final Color BLUE = Color.web("#486e9d");
+  private static final Color GRID = Color.web("#d7ddd4");
+  private static final Color MUTED = Color.web("#59665d");
   private static final DateTimeFormatter TICK_DATE = DateTimeFormatter.ofPattern("dd.MM");
 
   private DashboardCharts() {}

@@ -15,7 +15,6 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
-import javafx.scene.layout.GridPane;
 import javafx.stage.*;
 import javax.imageio.ImageIO;
 
@@ -25,7 +24,12 @@ public class DesktopScenario {
     var launched = new Thread(() -> Application.launch(Desk.class), "javafx");
     launched.start();
     try {
-      await(() -> stage() != null && ready() && node("stockChart") != null);
+      await(
+          () -> stage() != null && ready() && node("stockChart") != null && node("status") == null);
+      fire("toggleNavigation");
+      await(() -> button("navHOME").getContentDisplay() == ContentDisplay.GRAPHIC_ONLY);
+      fire("toggleNavigation");
+      await(() -> button("navHOME").getContentDisplay() == ContentDisplay.LEFT);
       capture("desktop.png");
       search("Достоевский ночи");
       await(
@@ -35,6 +39,21 @@ public class DesktopScenario {
                   && textExists("Нет в наличии")
                   && textExists("Возврат по плану " + LibraryData.date(demo.nearestDue())));
       capture("search.png");
+      fx(
+          () -> {
+            ((ComboBox<?>) node("availabilityFilter")).getSelectionModel().select(2);
+            return null;
+          });
+      await(
+          () ->
+              listSize("books") == 1
+                  && textExists("Возврат по плану " + LibraryData.date(demo.nearestDue())));
+      fx(
+          () -> {
+            ((ComboBox<?>) node("availabilityFilter")).getSelectionModel().selectFirst();
+            return null;
+          });
+      await(() -> listSize("books") == 3);
       fx(
           () -> {
             var matches = node("books");
@@ -64,7 +83,17 @@ public class DesktopScenario {
           });
       await(() -> ready() && listSize("copies") == 2 && enabled("receive"));
       fire("closeBook");
-      await(() -> ready() && listSize("books") == 3);
+      await(
+          () ->
+              ready()
+                  && listSize("books") == 3
+                  && node("recentBook" + demo.unavailableBook()) != null);
+      fire("recentBook" + demo.unavailableBook());
+      await(() -> ready() && listSize("copies") == 2);
+      fire("closeBook");
+      await(() -> ready() && enabled("clearQuery"));
+      fire("clearQuery");
+      await(() -> ready() && node("query") instanceof TextField field && field.getText().isEmpty());
       search("Достоевский 2018");
       await(() -> ready() && listSize("books") == 1 && textExists("В наличии  3 из 3"));
       fx(
@@ -110,7 +139,11 @@ public class DesktopScenario {
           });
       await(
           () ->
-              ready() && node("chartGrid") instanceof GridPane grid && grid.getColumnCount() == 1);
+              ready()
+                  && node("chartGrid") instanceof ResponsiveColumns grid
+                  && !grid.isWide()
+                  && node("popularBooks").getBoundsInParent().getMinY()
+                      >= grid.getBoundsInParent().getMaxY());
       capture("narrow.png");
       openDialog("navAddBook");
       fillForm(
@@ -128,8 +161,8 @@ public class DesktopScenario {
       confirmDialog();
       await(() -> ready() && textExists("В архиве"));
       System.out.println(
-          "PASS: поиск, наличие, ближайший возврат, карточка, выдача и возврат, "
-              + "история, статистика, узкая компоновка, добавление и архивация");
+          "PASS: навигация, поиск и очистка, фильтр наличия, ближайший возврат, недавние книги, "
+              + "выдача, возврат, история, статистика, узкая компоновка, добавление и архивация");
     } finally {
       Platform.exit();
       launched.join(6000);
@@ -213,8 +246,8 @@ public class DesktopScenario {
   }
 
   private static boolean ready() {
-    var status = (Label) stage().getScene().lookup("#status");
-    return status != null && status.getText().contains("На связи");
+    var status = node("busy");
+    return status != null && !status.isVisible();
   }
 
   private static boolean textExists(String text) {

@@ -88,6 +88,18 @@ final class LibraryData {
   private final Api circulation =
       new Api(System.getenv().getOrDefault("CIRCULATION_URL", "http://127.0.0.1:8082"));
 
+  ConnectionMonitor.State health() throws InterruptedException {
+    return new ConnectionMonitor.State(up(catalog), up(circulation));
+  }
+
+  private static boolean up(Api service) throws InterruptedException {
+    try {
+      return "UP".equals(service.get("/health").path("status").asText());
+    } catch (IOException | RuntimeException unavailable) {
+      return false;
+    }
+  }
+
   Search search(String query, String genre, boolean archived)
       throws IOException, InterruptedException {
     var books =
