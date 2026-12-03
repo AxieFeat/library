@@ -1,0 +1,10 @@
+**
+!settings.gradle.kts
+!build.gradle.kts
+!common/build.gradle.kts
+!catalog/build.gradle.kts
+!circulation/build.gradle.kts
+!desktop/build.gradle.kts
+!common/src/main/**
+!catalog/src/main/**
+!circulation/src/main/**

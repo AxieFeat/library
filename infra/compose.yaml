@@ -1,5 +1,42 @@
 name: library-coursework
 services:
+  catalog:
+    build:
+      context: ../app
+      target: catalog
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      CATALOG_DB_URL: jdbc:postgresql://catalog-db:5432/catalog
+      CATALOG_PASSWORD: ${CATALOG_PASSWORD:?Укажите CATALOG_PASSWORD}
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+    ports: ["127.0.0.1:8081:8081"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+  circulation:
+    build:
+      context: ../app
+      target: circulation
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      CIRCULATION_DB_URL: jdbc:postgresql://circulation-db:5432/circulation
+      CIRCULATION_PASSWORD: ${CIRCULATION_PASSWORD:?Укажите CIRCULATION_PASSWORD}
+      CATALOG_URL: http://catalog:8081
+    depends_on:
+      circulation-db:
+        condition: service_healthy
+    ports: ["127.0.0.1:8082:8082"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
   catalog-db:
     image: postgres:17.12
     environment:
