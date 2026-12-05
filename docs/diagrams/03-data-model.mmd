@@ -18,27 +18,42 @@ config:
 ---
 classDiagram
     direction LR
-    class BOOK {
+    class books {
         bigint id PK
         varchar title
         varchar author
-        integer publication_year nullable
         varchar genre
+        integer publication_year nullable
         boolean archived
         bigint version
     }
-    class COPY {
+    class copies {
         bigint id PK
         bigint book_id
         varchar inventory UK
+        boolean archived
     }
-    class LOAN {
+    class readers {
+        bigint id PK
+        varchar full_name
+        date birth_date
+        varchar passport_series
+        varchar passport_number
+        varchar phone
+        date registered_on
+        boolean archived
+    }
+    class loans {
         bigint id PK
         bigint copy_id FK
+        bigint reader_id FK nullable
         varchar ticket
         date issued_on
         date due_on
         date returned_on nullable
+        timestamptz issued_at nullable
+        timestamptz returned_at nullable
     }
-    BOOK "1" .. "0..*" COPY : book_id по REST без FK
-    COPY "1" --> "0..*" LOAN : copy_id
+    books "1" .. "0..*" copies : book_id без внешнего ключа
+    copies "1" --> "0..*" loans : copy_id
+    readers "0..1" --> "0..*" loans : reader_id

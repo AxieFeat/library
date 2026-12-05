@@ -25,19 +25,19 @@ config:
     signalTextColor: "#1f2933"
 ---
 sequenceDiagram
-    actor L as Библиотекарь
-    participant UI as JavaFX-клиент
-    participant C as Сервис обращения фонда
-    participant DB as PostgreSQL circulation
-    L->>UI: Выбрать экземпляр и указать билет и срок
-    UI->>C: POST /loans
-    C->>DB: SELECT копию FOR UPDATE
-    DB-->>C: Идентификатор под блокировкой
-    C->>DB: INSERT выдачу с проверкой уникальности
-    DB-->>C: Запись выдачи или конфликт
-    C-->>UI: 201 Created, 409 Conflict или 404 Not Found
-    L->>UI: Принять возврат
-    UI->>C: POST /loans/{id}/return
-    C->>DB: UPDATE только открытой выдачи
-    DB-->>C: Закрытая запись или нет изменений
-    C-->>UI: 200 OK, 409 Conflict или 404 Not Found
+    participant UI as Клиент
+    participant S as Сервис выдачи
+    participant DB as База circulation
+    participant C as Каталог
+    UI->>S: POST /loans (copyId, readerId, dueOn)
+    S->>DB: Проверить билет FOR SHARE
+    S->>DB: Найти экземпляр FOR UPDATE
+    S->>C: GET /books/{bookId}
+    C-->>S: Состояние карточки
+    S->>DB: Добавить выдачу, если нет открытой
+    DB-->>S: Запись или конфликт
+    S-->>UI: 201 при выдаче, 409 при конфликте
+    UI->>S: POST /loans/{id}/return
+    S->>DB: Закрыть открытую выдачу
+    DB-->>S: Результат обновления
+    S-->>UI: 200 при возврате, 409 при повторе

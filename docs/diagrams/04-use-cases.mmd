@@ -1,24 +1,18 @@
-flowchart TB
-    librarian["Библиотекарь"]
-    overview(["Обзор / статистика"])
-    catalog["Каталог"]
-    circulation["Обращение фонда"]
-    search(["Поиск книги<br/>и наличие"])
-    card(["Создать, изменить<br/>или архивировать карточку"])
-    copies(["Добавить экземпляр"])
-    loan(["Выдать или вернуть<br/>экземпляр"])
-    history(["Просмотреть историю выдач"])
-    librarian --> overview
-    librarian --> catalog
-    librarian --> circulation
-    catalog --> search
-    catalog --> card
-    catalog --> copies
-    circulation --> loan
-    circulation --> history
-    classDef actor fill:#e7f2ef,stroke:#526777,color:#1f2933,stroke-width:1.5px;
-    classDef group fill:#edf1f5,stroke:#526777,color:#1f2933,stroke-width:1.5px;
-    classDef usecase fill:#ffffff,stroke:#526777,color:#1f2933,stroke-width:1.5px;
-    class librarian actor;
-    class overview,catalog,circulation group;
-    class search,card,copies,loan,history usecase;
+flowchart LR
+    L["Библиотекарь"]
+    L --> F["Фонд"]
+    L --> R["Читатели"]
+    L --> H["Операции"]
+    F --> F1(["Найти издание и проверить наличие"])
+    F --> F2(["Создать, изменить или архивировать карточку"])
+    F --> F3(["Добавить или списать экземпляр"])
+    R --> R1(["Зарегистрировать читателя или изменить данные"])
+    R --> R2(["Просмотреть историю и показатели по билету"])
+    R --> R3(["Закрыть билет"])
+    H --> H1(["Выдать экземпляр или принять возврат"])
+    H --> H2(["Отобрать записи журнала"])
+    H --> H3(["Оценить движение фонда за период"])
+    classDef group fill:#edf1f5,stroke:#526777,color:#1f2933
+    classDef usecase fill:#fff,stroke:#526777,color:#1f2933
+    class F,R,H group
+    class F1,F2,F3,R1,R2,R3,H1,H2,H3 usecase

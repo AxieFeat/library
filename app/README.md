@@ -20,6 +20,10 @@ docker compose up -d --build --wait
 
 ## 2. Запуск клиента
 
+В комплекте для Windows уже есть `desktop/build/libs/library-client.jar`. Из каталога `app` его можно запустить командой `java -jar desktop/build/libs/library-client.jar`.
+
+Для запуска из исходников используйте Gradle Wrapper.
+
 ```powershell
 .\gradlew.bat :desktop:run
 ```

@@ -25,18 +25,13 @@ config:
     signalTextColor: "#1f2933"
 ---
 flowchart LR
-    subgraph workstation["Локальное рабочее место"]
-        ui["JavaFX-клиент<br/>Панель библиотекаря"]
+    UI["Рабочее место библиотекаря · JavaFX"]
+    subgraph network["Docker Compose"]
+      C["Каталог · Spring Boot"]
+      S["Обращение фонда · Spring Boot"]
+      C --> B[("PostgreSQL · catalog<br/>Издания")]
+      S --> D[("PostgreSQL · circulation<br/>Читатели, экземпляры, выдачи")]
+      S -.->|проверка издания по REST| C
     end
-    subgraph compose["app/compose.yaml"]
-        direction LR
-        cat["Каталог<br/>Spring Boot · REST"] -->|транзакции| catdb[("PostgreSQL<br/>catalog")]
-        circ["Обращение фонда<br/>Spring Boot · REST"] -->|транзакции| circdb[("PostgreSQL<br/>circulation")]
-        circ -.->|проверка карточки| cat
-    end
-    ui -->|REST / JSON · 127.0.0.1:8081| cat
-    ui -->|REST / JSON · 127.0.0.1:8082| circ
-    classDef client fill:#e7f2ef,stroke:#526777,color:#1f2933,stroke-width:1.5px;
-    classDef service fill:#edf1f5,stroke:#526777,color:#1f2933,stroke-width:1.5px;
-    class ui client;
-    class cat,circ,catdb,circdb service;
+    UI -->|HTTP / JSON · 8081| C
+    UI -->|HTTP / JSON · 8082| S
