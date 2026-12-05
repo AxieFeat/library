@@ -1102,11 +1102,13 @@ public class Desk extends Application {
                   updated.copies().stream()
                       .filter(c -> c.id() == selectedId)
                       .findFirst()
-                      .ifPresentOrElse(copies.getSelectionModel()::select, () -> {
-                        detailCopyId = 0;
-                        copies.getSelectionModel().clearSelection();
-                        copies.getFocusModel().focus(-1);
-                      });
+                      .ifPresentOrElse(
+                          copies.getSelectionModel()::select,
+                          () -> {
+                            detailCopyId = 0;
+                            copies.getSelectionModel().clearSelection();
+                            copies.getFocusModel().focus(-1);
+                          });
                   stockCaption.setText(
                       "Доступно "
                           + updated.copies().stream().filter(Copy::free).count()

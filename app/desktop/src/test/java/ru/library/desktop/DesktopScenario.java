@@ -233,11 +233,12 @@ public class DesktopScenario {
               return null;
             });
         await(() -> ready() && node("copies") != null);
-        fx(() -> {
-          if (!((TableView<?>) node("copies")).getSelectionModel().isEmpty())
-            throw new AssertionError("Book details automatically selected a copy");
-          return null;
-        });
+        fx(
+            () -> {
+              if (!((TableView<?>) node("copies")).getSelectionModel().isEmpty())
+                throw new AssertionError("Book details automatically selected a copy");
+              return null;
+            });
         fire("closeBook");
         await(() -> ready() && node("books") != null);
       }
@@ -606,29 +607,29 @@ public class DesktopScenario {
       captureDialog("issue-form.png");
       fx(
           () -> {
-            ((Button) dialog().getScene().lookup("#quickRegisterReader")).fire();
+            ((Button) dialog().lookup("#quickRegisterReader")).fire();
             return null;
           },
           false);
       await(() -> registrationDialog() != null);
       if (offline) {
-        await(() -> registrationDialog().getScene().getRoot().getOpacity() > .99);
+        await(() -> registrationDialog().getOpacity() > .99);
         fx(
             () -> {
-              var parent = (DialogPane) dialog().getScene().lookup("#dialogCard");
-              var child = (DialogPane) registrationDialog().getScene().lookup("#dialogCard");
+              var parent = (DialogPane) dialog().lookup("#dialogCard");
+              var child = (DialogPane) registrationDialog().lookup("#dialogCard");
               if (child.getWidth() <= parent.getWidth() || child.getHeight() <= parent.getHeight())
                 throw new AssertionError("Окно регистрации не перекрывает выдачу");
               var window = registrationDialog();
-              verifyOverlayBounds(dialog(), window);
+              verifyOverlayBounds(stage(), window);
               clickBackdrop(window);
-              if (!window.isShowing()) throw new AssertionError("Нет анимации закрытия");
+              if (window.getParent() == null) throw new AssertionError("Нет анимации закрытия");
               return null;
             });
         await(() -> registrationDialog() == null && dialog() != null);
         fx(
             () -> {
-              ((Button) dialog().getScene().lookup("#quickRegisterReader")).fire();
+              ((Button) dialog().lookup("#quickRegisterReader")).fire();
               return null;
             },
             false);
@@ -636,7 +637,7 @@ public class DesktopScenario {
       }
       fx(
           () -> {
-            var scene = registrationDialog().getScene();
+            var scene = registrationDialog();
             var code =
                 String.format(
                     "%010d",
@@ -659,12 +660,10 @@ public class DesktopScenario {
             ((Button) scene.lookup("#confirmReader")).fire();
             return null;
           });
-      await(
-          () ->
-              dialog() != null && !((Button) dialog().getScene().lookup("#confirm")).isDisabled());
+      await(() -> dialog() != null && !((Button) dialog().lookup("#confirm")).isDisabled());
       fx(
           () -> {
-            ((Button) dialog().getScene().lookup("#confirm")).fire();
+            ((Button) dialog().lookup("#confirm")).fire();
             return null;
           });
       await(() -> ready() && enabled("receive") && textExists("Доступно 2 из 3"));
@@ -677,25 +676,20 @@ public class DesktopScenario {
         openDialog("issue");
         fx(
             () -> {
-              ((TextField) dialog().getScene().lookup("#readerQuery"))
+              ((TextField) dialog().lookup("#readerQuery"))
                   .setText("Тестовый Читатель Демонстрация");
               return null;
             });
         await(
             () ->
                 dialog() != null
-                    && ((ComboBox<?>) dialog().getScene().lookup("#readerResults"))
-                            .getItems()
-                            .size()
-                        == 1);
+                    && ((ComboBox<?>) dialog().lookup("#readerResults")).getItems().size() == 1);
         fx(
             () -> {
-              ((ComboBox<?>) dialog().getScene().lookup("#readerResults"))
-                  .getSelectionModel()
-                  .selectFirst();
+              ((ComboBox<?>) dialog().lookup("#readerResults")).getSelectionModel().selectFirst();
               return null;
             });
-        await(() -> !((Button) dialog().getScene().lookup("#confirm")).isDisabled());
+        await(() -> !((Button) dialog().lookup("#confirm")).isDisabled());
         fx(
             () -> {
               clickBackdrop(dialog());
@@ -758,7 +752,7 @@ public class DesktopScenario {
         openDialog("editReader");
         fx(
             () -> {
-              var scene = dialog().getScene();
+              var scene = dialog();
               if (!((TextField) scene.lookup("#fullName")).isEditable())
                 throw new AssertionError("Reader name must be editable");
               ((TextField) scene.lookup("#fullName"))
@@ -1042,12 +1036,13 @@ public class DesktopScenario {
                 throw new AssertionError("Таблица читателей пересоздана");
               return null;
             });
-        fx(() -> {
-          var table = (TableView<LibraryData.ReaderSummary>) node("readersTable");
-          table.getColumns().getFirst().setSortType(TableColumn.SortType.ASCENDING);
-          table.getSortOrder().add(table.getColumns().getFirst());
-          return null;
-        });
+        fx(
+            () -> {
+              var table = (TableView<LibraryData.ReaderSummary>) node("readersTable");
+              table.getColumns().getFirst().setSortType(TableColumn.SortType.ASCENDING);
+              table.getSortOrder().add(table.getColumns().getFirst());
+              return null;
+            });
         fire("lastReadertop");
         await(
             () ->
@@ -2032,12 +2027,12 @@ public class DesktopScenario {
     await(
         () ->
             dialog() != null
-                && dialog().getScene().lookup("#dialogCard") instanceof DialogPane
-                && dialog().getScene().getRoot().getOpacity() > .99);
+                && dialog().lookup("#dialogCard") instanceof DialogPane
+                && dialog().getOpacity() > .99);
     fx(
         () -> {
           verifyOverlayBounds(stage(), dialog());
-          var pane = (DialogPane) dialog().getScene().lookup("#dialogCard");
+          var pane = (DialogPane) dialog().lookup("#dialogCard");
           var body = (javafx.scene.layout.Region) pane.lookup(".dialog-body");
           var footer = (javafx.scene.layout.HBox) pane.lookup(".dialog-actions");
           if (body == null
@@ -2055,11 +2050,11 @@ public class DesktopScenario {
         });
   }
 
-  private static void verifyOverlayBounds(Window owner, Window overlay) {
+  private static void verifyOverlayBounds(Window owner, javafx.scene.layout.Region overlay) {
     var expected = owner.getScene();
-    var actual = overlay.getScene();
+    var actual = overlay;
     var expectedOrigin = expected.getRoot().localToScreen(0, 0);
-    var actualOrigin = actual.getRoot().localToScreen(0, 0);
+    var actualOrigin = actual.localToScreen(0, 0);
     if (expectedOrigin.distance(actualOrigin) > 2
         || Math.abs(expected.getWidth() - actual.getWidth()) > 1
         || Math.abs(expected.getHeight() - actual.getHeight()) > 1) {
@@ -2082,7 +2077,7 @@ public class DesktopScenario {
   private static void fillForm(java.util.Map<String, String> values) throws Exception {
     fx(
         () -> {
-          var scene = dialog().getScene();
+          var scene = dialog();
           values.forEach((key, value) -> ((TextField) scene.lookup("#" + key)).setText(value));
           ((Button) scene.lookup("#confirm")).fire();
           return null;
@@ -2092,14 +2087,14 @@ public class DesktopScenario {
   private static void confirmDialog() throws Exception {
     fx(
         () -> {
-          var pane = (DialogPane) dialog().getScene().lookup("#dialogCard");
+          var pane = (DialogPane) dialog().lookup("#dialogCard");
           ((Button) pane.lookupButton(ButtonType.OK)).fire();
           return null;
         });
   }
 
-  private static void clickBackdrop(Window window) {
-    var backdrop = window.getScene().lookup("#dialogBackdrop");
+  private static void clickBackdrop(Node window) {
+    var backdrop = window.lookup("#dialogBackdrop");
     Event.fireEvent(
         backdrop,
         new MouseEvent(
@@ -2188,11 +2183,9 @@ public class DesktopScenario {
         : value instanceof TableView<?> table ? table.getItems().size() : -1;
   }
 
-  private static Window registrationDialog() {
-    return Window.getWindows().stream()
-        .filter(Window::isShowing)
-        .filter(w -> w.getScene() != null)
-        .filter(w -> w.getScene().lookup("#confirmReader") != null)
+  private static javafx.scene.layout.Region registrationDialog() {
+    return overlays().stream()
+        .filter(layer -> layer.lookup("#confirmReader") != null)
         .findFirst()
         .orElse(null);
   }
@@ -2227,9 +2220,12 @@ public class DesktopScenario {
   private static Node node(String id) {
     if (id.equals("issue") || id.equals("receive")) {
       var copies = stage().getScene().lookup("#copies");
-      if (copies instanceof TableView<?> table
-          && table.getSelectionModel().getSelectedItem() instanceof LibraryData.Copy copy)
+      if (copies instanceof TableView<?> table && !table.getItems().isEmpty()) {
+        // Actions belong to rows even when the freshly opened table has no selection.
+        var selected = table.getSelectionModel().getSelectedItem();
+        var copy = (LibraryData.Copy) (selected == null ? table.getItems().getFirst() : selected);
         return table.lookup("#" + id + "-" + copy.id());
+      }
     }
     var root = stage().getScene().lookup("#" + id);
     if (root != null) return root;
@@ -2259,11 +2255,15 @@ public class DesktopScenario {
         .orElse(null);
   }
 
-  private static Window dialog() {
-    return Window.getWindows().stream()
-        .filter(w -> w instanceof Stage s && s.getOwner() == stage() && w.isShowing())
-        .findFirst()
-        .orElse(null);
+  private static java.util.List<javafx.scene.layout.Region> overlays() {
+    return stage().getScene().getRoot().getChildrenUnmodifiable().stream()
+        .filter(node -> "dialogOverlay".equals(node.getId()))
+        .map(javafx.scene.layout.Region.class::cast)
+        .toList();
+  }
+
+  private static javafx.scene.layout.Region dialog() {
+    return overlays().stream().findFirst().orElse(null);
   }
 
   private static void await(BooleanSupplier predicate) throws Exception {

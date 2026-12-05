@@ -11,16 +11,12 @@ import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
-import javafx.stage.StageStyle;
 import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 import javafx.util.Callback;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
@@ -145,10 +141,11 @@ final class Forms {
     return dialog.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK;
   }
 
-  /** An owned transparent window covering the application, with a centered modal card. */
+  /** A modal layer inside the native application's scene, clipped by the OS window itself. */
   static final class DashboardDialog<R> {
     private static final Duration TRANSITION_TIME = Duration.millis(145);
-    private final Stage stage = new Stage(StageStyle.TRANSPARENT);
+    private final Window owner;
+    private final StackPane host;
     private final DashboardDialogPane pane = new DashboardDialogPane(this::finish);
     private final Region backdrop = new Region();
     private final StackPane overlay = new StackPane(backdrop, pane);
@@ -156,18 +153,33 @@ final class Forms {
     private R result;
     private ParallelTransition animation;
     private boolean closing;
+    private Node previousFocus;
+    private final javafx.beans.value.ChangeListener<Node> focusGuard =
+        (observable, previous, current) -> {
+          if (isTop() && !inside(current)) Platform.runLater(this::restoreModalFocus);
+        };
+
+    private void restoreModalFocus() {
+      if (isTop() && !inside(owner.getScene().getFocusOwner())) pane.requestFocus();
+    }
+
+    private final javafx.event.EventHandler<KeyEvent> keyGuard =
+        e -> {
+          if (!isTop()) return;
+          if (!(e.getTarget() instanceof Node node)
+              || !inside(node)
+              || e.getCode() == KeyCode.F5
+              || (e.getCode() == KeyCode.K && e.isShortcutDown())) e.consume();
+        };
+    private final javafx.event.EventHandler<WindowEvent> hidden = e -> detach();
 
     DashboardDialog(Window owner, String title) {
+      this.owner = owner;
       var ownerScene = owner.getScene();
-      // The window bounds include the native title bar and invisible resize borders.
-      // Only cover the actual client area, in the same logical coordinates as JavaFX.
+      host = (StackPane) ownerScene.getRoot();
       double clientWidth = ownerScene.getWidth();
-      double clientHeight = ownerScene.getHeight();
-      stage.initOwner(owner);
-      stage.initModality(Modality.WINDOW_MODAL);
-      stage.setTitle(title);
-      stage.setResizable(false);
       overlay.setId("dialogOverlay");
+      overlay.setMinSize(0, 0);
       overlay.getStyleClass().add("dialog-overlay");
       backdrop.setId("dialogBackdrop");
       backdrop.getStyleClass().add("modal-veil");
@@ -179,39 +191,20 @@ final class Forms {
       pane.setId("dialogCard");
       pane.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
       double width = Math.min(680, Math.max(0, clientWidth - 72));
-      if (ownerScene.lookup("#dialogCard") instanceof DialogPane parent) {
+      if (host.getChildren().getLast().lookup("#dialogCard") instanceof DialogPane parent) {
         width = Math.min(clientWidth - 24, Math.max(width, parent.getWidth() + 32));
         pane.setMinHeight(parent.getHeight() + 24);
         pane.setPrefHeight(Region.USE_COMPUTED_SIZE);
       }
       pane.setPrefWidth(width);
       pane.setTitle(title);
-      var scene = new Scene(overlay, clientWidth, clientHeight, Color.TRANSPARENT);
-      scene.getStylesheets().setAll(ownerScene.getStylesheets());
-      scene.addEventHandler(
+      overlay.addEventHandler(
           KeyEvent.KEY_PRESSED,
           e -> {
             if (e.getCode() == KeyCode.ESCAPE && !e.isConsumed()) {
               e.consume();
               close();
             }
-          });
-      stage.setScene(scene);
-      var clientOrigin = ownerScene.getRoot().localToScreen(0, 0);
-      stage.setX(clientOrigin.getX());
-      stage.setY(clientOrigin.getY());
-      stage.setWidth(clientWidth);
-      stage.setHeight(clientHeight);
-      stage.setOnCloseRequest(
-          e -> {
-            e.consume();
-            close();
-          });
-      stage.setOnShown(
-          e -> {
-            pane.setFocusTraversable(true);
-            Platform.runLater(pane::requestFocus);
-            animate(true);
           });
       overlay.setOpacity(0);
       pane.setScaleX(.98);
@@ -227,7 +220,7 @@ final class Forms {
     }
 
     boolean isShowing() {
-      return stage.isShowing() && !closing;
+      return overlay.getParent() == host && !closing;
     }
 
     void setResultConverter(Callback<ButtonType, R> converter) {
@@ -235,8 +228,42 @@ final class Forms {
     }
 
     Optional<R> showAndWait() {
-      stage.showAndWait();
+      previousFocus = owner.getScene().getFocusOwner();
+      host.getChildren().add(overlay);
+      owner.getScene().focusOwnerProperty().addListener(focusGuard);
+      owner.getScene().addEventFilter(KeyEvent.KEY_PRESSED, keyGuard);
+      owner.addEventHandler(WindowEvent.WINDOW_HIDDEN, hidden);
+      pane.setFocusTraversable(true);
+      pane.requestFocus();
+      Platform.runLater(
+          () -> {
+            if (isTop()) pane.requestFocus();
+          });
+      animate(true);
+      Platform.enterNestedEventLoop(this);
       return Optional.ofNullable(result);
+    }
+
+    private boolean isTop() {
+      return overlay.getParent() == host && host.getChildren().getLast() == overlay;
+    }
+
+    private boolean inside(Node node) {
+      for (Node current = node; current != null; current = current.getParent())
+        if (current == overlay) return true;
+      return false;
+    }
+
+    private void detach() {
+      if (overlay.getParent() != host) return;
+      if (animation != null) animation.stop();
+      owner.getScene().focusOwnerProperty().removeListener(focusGuard);
+      owner.getScene().removeEventFilter(KeyEvent.KEY_PRESSED, keyGuard);
+      owner.removeEventHandler(WindowEvent.WINDOW_HIDDEN, hidden);
+      host.getChildren().remove(overlay);
+      if (previousFocus != null && previousFocus.getScene() == owner.getScene())
+        previousFocus.requestFocus();
+      Platform.exitNestedEventLoop(this, null);
     }
 
     void close() {
@@ -244,7 +271,7 @@ final class Forms {
     }
 
     private void finish(ButtonType button) {
-      if (closing || !stage.isShowing()) return;
+      if (closing || !isTop()) return;
       closing = true;
       result = converter == null ? null : converter.call(button);
       pane.setMouseTransparent(true);
@@ -259,7 +286,7 @@ final class Forms {
       scale.setToX(showing ? 1 : .98);
       scale.setToY(showing ? 1 : .98);
       animation = new ParallelTransition(fade, scale);
-      if (!showing) animation.setOnFinished(e -> stage.hide());
+      if (!showing) animation.setOnFinished(e -> detach());
       animation.play();
     }
   }

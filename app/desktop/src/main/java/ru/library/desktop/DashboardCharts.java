@@ -202,9 +202,10 @@ final class DashboardCharts {
     var animatedCount = new SimpleLongProperty(0);
     animatedCount.addListener((o, a, b) -> number.setText(Long.toString(b.longValue())));
     new Timeline(
-        new KeyFrame(Duration.ZERO, new KeyValue(animatedCount, 0L)),
-        new KeyFrame(STOCK_ANIMATION_DURATION,
-            new KeyValue(animatedCount, count, Interpolator.EASE_OUT)))
+            new KeyFrame(Duration.ZERO, new KeyValue(animatedCount, 0L)),
+            new KeyFrame(
+                STOCK_ANIMATION_DURATION,
+                new KeyValue(animatedCount, count, Interpolator.EASE_OUT)))
         .play();
     var plot = new VBox(10, mark, number);
     plot.setAlignment(Pos.CENTER);
