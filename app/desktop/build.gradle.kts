@@ -13,6 +13,23 @@ dependencies {
 }
 application { mainClass.set("ru.library.desktop.Launcher") }
 
+// JavaFX and Jackson (including native libraries for the build platform) in one runnable JAR.
+val fatJar by tasks.registering(Jar::class) {
+    group = "build"
+    description = "Builds the standalone desktop client JAR."
+    archiveFileName.set("library-client.jar")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        attributes("Main-Class" to application.mainClass.get(), "Multi-Release" to "true")
+    }
+    from(sourceSets.main.get().output)
+    dependsOn(configurations.runtimeClasspath)
+    from({ configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) } })
+    exclude("module-info.class", "META-INF/versions/**/module-info.class",
+        "META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")
+}
+tasks.assemble { dependsOn(fatJar) }
+
 tasks.named<CreateStartScripts>("startScripts") {
     doLast {
         val script = windowsScript
@@ -42,6 +59,11 @@ tasks.named<CreateStartScripts>("startScripts") {
 tasks.register<JavaExec>("verifyDesktop") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("ru.library.desktop.DesktopScenario")
+}
+tasks.register<JavaExec>("verifyDesktopOffline") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("ru.library.desktop.DesktopScenario")
+    args("--offline")
 }
 tasks.register<JavaExec>("verifyServices") {
     classpath = sourceSets.test.get().runtimeClasspath

@@ -20,7 +20,7 @@ final class ConnectionMonitor implements AutoCloseable {
     }
   }
 
-  private final LibraryData data;
+  private final LibraryBackend data;
   private final BiConsumer<State, State> changed;
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private final Timeline interval = new Timeline(new KeyFrame(Duration.seconds(6), e -> probe()));
@@ -28,7 +28,7 @@ final class ConnectionMonitor implements AutoCloseable {
   private boolean checking;
   private boolean closed;
 
-  ConnectionMonitor(LibraryData data, BiConsumer<State, State> changed) {
+  ConnectionMonitor(LibraryBackend data, BiConsumer<State, State> changed) {
     this.data = data;
     this.changed = changed;
     interval.setCycleCount(Timeline.INDEFINITE);

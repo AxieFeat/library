@@ -94,6 +94,25 @@ public final class ServiceScenario {
             && stats.path("stock").path("total").asLong() == stock.path("total").asLong(),
         "Статистика за выбранный период");
     expect(400, () -> CIRCULATION.get("/statistics?days=91"));
+    var today = LocalDate.now();
+    check(
+        CIRCULATION
+                .get("/statistics?from=" + today.minusDays(9) + "&to=" + today)
+                .path("days")
+                .size()
+            == 10,
+        "Произвольный диапазон дат");
+    var hourly =
+        CIRCULATION.get(
+            "/statistics?fromTime="
+                + Api.encode(today.minusDays(6).atStartOfDay().toString())
+                + "&toTime="
+                + Api.encode(today.atTime(23, 59).toString())
+                + "&zone="
+                + Api.encode(java.time.ZoneId.systemDefault().getId()));
+    check(
+        hourly.path("days").size() == 168 && hourly.path("days").get(0).path("hourly").asBoolean(),
+        "Почасовая статистика за семь дней");
     expect(400, () -> CIRCULATION.get("/history?limit=0"));
     var open =
         CIRCULATION.get("/history?status=OPEN&bookId=" + fixture.unavailableBook + "&limit=1");
@@ -105,6 +124,85 @@ public final class ServiceScenario {
                 + "&beforeId="
                 + id(open.get(0)));
     check(older.size() == 1 && id(older.get(0)) < id(open.get(0)), "Пагинация истории");
+    long reader = open.get(0).path("readerId").asLong();
+    check(
+        reader > 0 && CIRCULATION.get("/readers/" + reader).path("id").asLong() == reader,
+        "Выдача связана с зарегистрированным читателем");
+    check(CIRCULATION.get("/history?readerId=" + reader).size() == 1, "История читателя");
+    var beforeReader = CIRCULATION.get("/readers/" + reader);
+    var changedReader =
+        CIRCULATION.request(
+            "PUT",
+            "/readers/" + reader,
+            Map.of(
+                "fullName",
+                "Тестовый читатель обновлён",
+                "birthDate",
+                "1991-02-03",
+                "passportSeries",
+                beforeReader.path("passportSeries").asText(),
+                "passportNumber",
+                beforeReader.path("passportNumber").asText(),
+                "phone",
+                "+79141234567"));
+    check(
+        changedReader.path("birthDate").asText().equals("1991-02-03")
+            && changedReader.path("phone").asText().equals("+79141234567")
+            && changedReader.path("fullName").asText().equals("Тестовый читатель обновлён")
+            && changedReader.path("registeredOn").equals(beforeReader.path("registeredOn")),
+        "Редактирование данных читателя с сохранением даты регистрации");
+    var personal =
+        CIRCULATION.get(
+            "/readers/"
+                + reader
+                + "/statistics?fromTime="
+                + Api.encode(today.atStartOfDay().toString())
+                + "&toTime="
+                + Api.encode(today.atTime(23, 59).toString())
+                + "&zone="
+                + Api.encode(java.time.ZoneId.systemDefault().getId()));
+    check(
+        personal.path("issued").asLong() == 1
+            && personal.path("returned").asLong() == 0
+            && personal.path("days").size() == 1,
+        "Статистика читателя за период");
+    var historyQuery = new java.util.HashMap<String, Object>();
+    historyQuery.put("status", "ALL");
+    historyQuery.put("q", "");
+    historyQuery.put("bookIds", java.util.List.of());
+    historyQuery.put("page", 1);
+    historyQuery.put("size", 50);
+    historyQuery.put("fromTime", null);
+    historyQuery.put("toTime", null);
+    historyQuery.put("zone", java.time.ZoneId.systemDefault().getId());
+    var page = CIRCULATION.request("POST", "/history/page", historyQuery);
+    check(
+        page.path("total").asLong() >= 2 && page.path("entries").size() >= 2,
+        "История без диапазона времени");
+    historyQuery.put("sorting", java.util.List.of(Map.of("field", "BOOK", "ascending", true)));
+    historyQuery.put(
+        "bookOrder", java.util.List.of(fixture.unavailableBook, fixture.availableBook));
+    historyQuery.put("size", 1);
+    var firstSorted = CIRCULATION.request("POST", "/history/page", historyQuery);
+    historyQuery.put("page", 2);
+    var secondSorted = CIRCULATION.request("POST", "/history/page", historyQuery);
+    check(
+        firstSorted.path("entries").get(0).path("bookId").asLong() == fixture.unavailableBook
+            && secondSorted.path("entries").get(0).path("bookId").asLong()
+                == fixture.unavailableBook
+            && id(firstSorted.path("entries").get(0)) != id(secondSorted.path("entries").get(0)),
+        "Глобальная сортировка истории перед разбивкой на страницы");
+    historyQuery.remove("sorting");
+    historyQuery.remove("bookOrder");
+    historyQuery.put("size", 50);
+    historyQuery.put("page", 1);
+    historyQuery.put("bookId", fixture.unavailableBook);
+    historyQuery.put("fromTime", today.atStartOfDay().toString());
+    historyQuery.put("toTime", today.atTime(23, 59).toString());
+    page = CIRCULATION.request("POST", "/history/page", historyQuery);
+    check(
+        page.path("total").asLong() >= 2 && page.path("entries").size() >= 2,
+        "История с диапазоном времени");
 
     long copy = id(copies(fixture.availableBook).get(0));
     try (var threads = Executors.newFixedThreadPool(2)) {
@@ -136,9 +234,16 @@ public final class ServiceScenario {
         () -> copy(fixture.availableBook, "Архив-" + UUID.randomUUID().toString().substring(0, 8)));
     var activeLoan = CIRCULATION.get("/loans?copyId=" + copy).get(0);
     long loan = id(activeLoan);
+    expect(409, () -> CIRCULATION.request("DELETE", "/copies/" + copy, null));
     var returned = CIRCULATION.request("POST", "/loans/" + loan + "/return", null);
     check(!returned.path("returnedOn").isNull(), "Возврат после архивации сохраняется");
     expect(409, () -> CIRCULATION.request("POST", "/loans/" + loan + "/return", null));
+    int beforeCopies = copies(fixture.availableBook).size();
+    CIRCULATION.request("DELETE", "/copies/" + copy, null);
+    check(
+        copies(fixture.availableBook).size() == beforeCopies - 1
+            && id(CIRCULATION.get("/loans?copyId=" + copy).get(0)) == loan,
+        "Списание экземпляра сохраняет историю выдач");
   }
 
   static Fixture seed() throws Exception {
@@ -189,8 +294,27 @@ public final class ServiceScenario {
   }
 
   private static JsonNode loan(long copy, String ticket, LocalDate due) throws Exception {
+    // Synthetic identity used only in the integration fixture.
+    String code =
+        String.format(
+            "%010d", java.util.concurrent.ThreadLocalRandom.current().nextLong(10_000_000_000L));
+    var reader =
+        CIRCULATION.request(
+            "POST",
+            "/readers",
+            Map.of(
+                "fullName",
+                "Тестовый Читатель " + ticket,
+                "birthDate",
+                "1990-01-01",
+                "passportSeries",
+                code.substring(0, 4),
+                "passportNumber",
+                code.substring(4),
+                "phone",
+                "+70000000000"));
     return CIRCULATION.request(
-        "POST", "/loans", Map.of("copyId", copy, "ticket", ticket, "dueOn", due.toString()));
+        "POST", "/loans", Map.of("copyId", copy, "readerId", id(reader), "dueOn", due.toString()));
   }
 
   private static long id(JsonNode node) {

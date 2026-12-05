@@ -5,7 +5,7 @@ import javafx.scene.Node;
 import javafx.scene.layout.Region;
 
 final class ResponsiveColumns extends Region {
-  private static final double GAP = 15;
+  private static final double GAP = 12;
   private final Node first;
   private final Node second;
   private final double ratio;
@@ -40,9 +40,10 @@ final class ResponsiveColumns extends Region {
     if (width >= breakpoint) {
       double available = width - GAP;
       return Math.max(
-          first.prefHeight(available * ratio), second.prefHeight(available * (1 - ratio)));
+          preferredHeight(first, available * ratio),
+          preferredHeight(second, available * (1 - ratio)));
     }
-    return first.prefHeight(width) + GAP + second.prefHeight(width);
+    return preferredHeight(first, width) + GAP + preferredHeight(second, width);
   }
 
   @Override
@@ -53,9 +54,13 @@ final class ResponsiveColumns extends Region {
       first.resizeRelocate(0, 0, firstWidth, getHeight());
       second.resizeRelocate(firstWidth + GAP, 0, width - GAP - firstWidth, getHeight());
     } else {
-      double firstHeight = first.prefHeight(width);
+      double firstHeight = preferredHeight(first, width);
       first.resizeRelocate(0, 0, width, firstHeight);
-      second.resizeRelocate(0, firstHeight + GAP, width, second.prefHeight(width));
+      second.resizeRelocate(0, firstHeight + GAP, width, preferredHeight(second, width));
     }
+  }
+
+  private static double preferredHeight(Node node, double width) {
+    return Math.max(node.minHeight(width), node.prefHeight(width));
   }
 }

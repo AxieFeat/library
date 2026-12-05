@@ -26,6 +26,16 @@ docker compose ps
 
 Запустите готовый клиент в распакованном архиве или соберите его из исходников.
 
+**Исполняемый JAR (один файл со всеми зависимостями):**
+
+```powershell
+.\gradlew.bat :desktop:fatJar
+```
+
+Готовый файл `app/desktop/build/libs/library-client.jar` запускается двойным кликом, если JAR-файлы ассоциированы с Java 21. Также можно запустить его из каталога `app` командой `java -jar desktop/build/libs/library-client.jar`. Сборка включает JavaFX и его нативные библиотеки для текущей ОС; для другой платформы соберите JAR на ней.
+
+Краткая инструкция без технических подробностей: [app/README.md](app/README.md).
+
 ```powershell
 .\desktop\build\install\desktop\bin\desktop.bat
 ```

@@ -23,6 +23,7 @@ services:
       context: .
       target: circulation
     environment:
+      TZ: ${LIBRARY_TIME_ZONE:-Asia/Vladivostok}
       SERVER_ADDRESS: 0.0.0.0
       CIRCULATION_DB_URL: jdbc:postgresql://circulation-db:5432/circulation
       CIRCULATION_PASSWORD: ${CIRCULATION_PASSWORD:?Укажите CIRCULATION_PASSWORD}
@@ -52,6 +53,7 @@ services:
       retries: 20
   circulation-db:
     image: postgres:17.12
+    command: ["postgres", "-c", "timezone=${LIBRARY_TIME_ZONE:-Asia/Vladivostok}"]
     environment:
       POSTGRES_DB: circulation
       POSTGRES_USER: circulation_app
